@@ -176,5 +176,64 @@ class CheckTest(unittest.TestCase):
         self.assertIn("-0 h 30 min", kk.offset_note(-1800.5))
 
 
+TG = "org.telegram.messenger"
+
+
+class OldTelegramLabelTest(unittest.TestCase):
+    """KDL 0.6.0's Telegram rules wrote Telegram's own label into the content; the check removes it."""
+
+    def test_cut_old_rule_label(self):
+        def r(content, detail="auto rule telegram_send", pkg=TG, kind="action"):
+            return {"kind": kind, "app_package": pkg, "detail": detail, "content": content}
+        cases = [
+            (r("Test 101 foxtrot\nSent at 5:34 AM, Not seen"), True, "Test 101 foxtrot"),
+            (r("Test 102 golf\nReceived at 12:29 PM", "auto rule telegram_receive"), True, "Test 102 golf"),
+            (r("Test 103\nsecond line\nSent at 17:34, Seen"), True, "Test 103\nsecond line"),
+            (r("quote\nSent at 4:00 PM, Seen\nSent at 5:34 AM, Seen"), True, "quote\nSent at 4:00 PM, Seen"),
+            # A newer row: its detail carries the label and its content is the message already.
+            (r("Test 104 hotel", "auto rule telegram_send: label Sent at 5:34 AM, Seen"), False, "Test 104 hotel"),
+            # Not a 0.6.0 Telegram rule row, or nothing to cut.
+            (r("Test 105\nSent at 5:34 AM, Seen", "manual"), False, "Test 105\nSent at 5:34 AM, Seen"),
+            (r("Test 106\nSent at 5:34 AM, Seen", pkg="com.example.chat"), False, "Test 106\nSent at 5:34 AM, Seen"),
+            (r("Test 107\nSent at 5:34 AM, Seen", kind="auto_event"), False, "Test 107\nSent at 5:34 AM, Seen"),
+            (r("Sent at the shop"), False, "Sent at the shop"),
+            (r(None), False, None),
+            (r("\nSent at 5:34 AM, Seen"), True, None),
+        ]
+        for row_, changed, after in cases:
+            with self.subTest(content=row_["content"], detail=row_["detail"]):
+                self.assertEqual(kk.kc.cut_old_rule_label(row_), changed)
+                self.assertEqual(row_["content"], after)
+
+    def test_old_rows_are_graded_on_the_message_and_relative_output_paths_work(self):
+        tmp = tempfile.mkdtemp()
+        cwd = os.getcwd()
+        try:
+            x = dict(app_package=TG, source="auto_rule", reviewed=False)
+            rows = [
+                row(0, "s0", "capture_session_start", kind="system_event", app_package=None),
+                row(1, "t1", "sent_message", content="Test 201 kilo lima\nSent at 9:41 AM, Not seen", direction="out",
+                    detail="auto rule telegram_send", **x),
+                row(2, "t2", "received_message", content="Test 202 mike november\nReceived at 9:42 AM", direction="in",
+                    detail="auto rule telegram_receive", **x),
+                row(30, "s1", "capture_session_stop", kind="system_event", app_package=None),
+            ]
+            ea = export_for(tmp, "phoneA", rows)
+            lava_output(os.path.join(tmp, "outT"), [(secs(1), "Test 201 kilo lima", "Outgoing", "Sam"),
+                                                    (secs(2), "Test 202 mike november", "Incoming", "Sam")])
+            os.chdir(tmp)
+            out = os.path.join(tmp, "t.xlsx")
+            # "outT" is relative to the working folder: it used to fail with "relative paths can't be expressed as file URIs".
+            kk.main(["--export", ea, "--leapp-output", "outT", "--artifact", "exampleChat", "--package", TG, "-o", out])
+            per = {r["Entry id"]: r for r in sheet(out, "Per entry")}
+            self.assertEqual((per["t1"]["Status"], per["t2"]["Status"]), ("found", "found"))
+            self.assertEqual(per["t1"]["Content"], "Test 201 kilo lima")
+            summary = {r["Item"]: r["Value"] for r in sheet(out, "Summary")}
+            self.assertIn("2 row(s) logged by KDL 0.6.0", summary["phoneA: content"])
+        finally:
+            os.chdir(cwd)
+            shutil.rmtree(tmp)
+
+
 if __name__ == "__main__":
     unittest.main()

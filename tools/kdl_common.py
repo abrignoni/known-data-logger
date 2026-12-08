@@ -38,11 +38,40 @@ MIN_CONTAINED = 6     # shorter single-word text is matched whole only, and flag
 PHONE_RE = re.compile(r"^\+?[\d\s().\-]{7,}$")
 
 
+# KDL 0.6.0 shipped the Telegram rules with content "line", which wrote Telegram's own label into the
+# content: the message, then "\nSent at <time>, Seen" (or "Not seen") or "\nReceived at <time>", then
+# optional lines (ChatMessageAccessibilityNodeProvider, DrKLO/Telegram 21f7d109da6a, "update to 13.2.2").
+# Later versions write only the message (content "line_before_label") and put the label in the detail. Rows already exported are cut
+# here the same way, at the last match, so the message is searched. Keyed on the package and the exact
+# detail 0.6.0 wrote; a newer row's detail goes on (": label ...") and is never cut twice.
+OLD_RULE_LABELS = {
+    "org.telegram.messenger": (frozenset({"auto rule telegram_send", "auto rule telegram_receive"}),
+                               re.compile(r"\n(?:Sent|Received) at \d{1,2}:\d{2}", re.IGNORECASE)),
+}
+
+
+def cut_old_rule_label(row):
+    """True when the row's content held a label an old rule wrote into it; the content is cut in place."""
+    rule = OLD_RULE_LABELS.get(row.get("app_package"))
+    content = row.get("content")
+    if row.get("kind") != "action" or not rule or row.get("detail") not in rule[0] or not isinstance(content, str):
+        return False
+    last = None
+    for last in rule[1].finditer(content):
+        pass
+    if last is None:
+        return False
+    row["content"] = content[:last.start()].rstrip() or None
+    return True
+
+
 def load_exports(folders):
-    """make_documentation.load_export for each folder, keyed by device label."""
+    """make_documentation.load_export for each folder, keyed by device label. Each export's
+    "labels_cut" is how many rows cut_old_rule_label changed, after the export's checks ran."""
     out = {}
     for f in folders:
         e = md.load_export(f)
+        e["labels_cut"] = sum(cut_old_rule_label(r) for r in e["rows"])
         label = e["manifest"].get("device_label") or os.path.basename(os.path.normpath(f))
         if label in out:
             raise SystemExit(f"two exports carry the device label {label!r}; give one export per phone")
@@ -239,6 +268,15 @@ def entry_time_hits(value, entry, start_ms, end_ms):
         if lo <= v <= hi:
             out.append((SINCE_BOOT, round((v - el) / 1000, 3)))
     return out
+
+
+def labels_cut_note(export):
+    """A summary line for an export whose rows cut_old_rule_label changed, else None."""
+    n = export.get("labels_cut") or 0
+    if not n:
+        return None
+    return (f"{n} row(s) logged by KDL 0.6.0's Telegram rules held Telegram's \"Sent at\" or \"Received at\" "
+            "label after the message; it was removed before searching, and the Content column shows the message only")
 
 
 def entry_label(r):

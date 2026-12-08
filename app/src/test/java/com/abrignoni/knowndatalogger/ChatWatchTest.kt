@@ -248,7 +248,7 @@ class TextAppearedRuleTest {
         val sent = "Test 101 foxtrot golf\nSent at 12:29 AM, Seen"
         assertEquals("received_message", Rules.match(shipped, "org.telegram.messenger", RuleEvent.TEXT_APPEARED, null, received)?.action)
         assertEquals("sent_message", Rules.match(shipped, "org.telegram.messenger", RuleEvent.TEXT_APPEARED, null, sent)?.action)
-        assertEquals("line", Rules.match(shipped, "org.telegram.messenger", RuleEvent.TEXT_APPEARED, null, sent)?.content)
+        assertEquals("line_before_label", Rules.match(shipped, "org.telegram.messenger", RuleEvent.TEXT_APPEARED, null, sent)?.content)
         assertEquals(null, Rules.match(shipped, "org.telegram.messenger", RuleEvent.TEXT_APPEARED, null, "Sent at the shop"))
         assertEquals(null, Rules.match(shipped, "org.telegram.messenger", RuleEvent.TEXT_APPEARED, null, "Test 103\nEdited"))
         assertEquals(null, Rules.match(shipped, "org.telegram.messenger", RuleEvent.TAP, null, received))
@@ -267,6 +267,46 @@ class TextAppearedRuleTest {
         assertEquals("telegram_send|ok\nSent at 17:34", Rules.lineKey(rule, "ok\nSent at 17:34, Seen"))
         val noRegex = Rule("r", "p", "p:id/x", null, "took_photo", null, null)
         assertNull(Rules.lineKey(noRegex, "anything"))
+    }
+
+    @Test fun telegramsLabelIsNotPartOfTheMessage() {
+        // Telegram 13.2.2 (ChatMessageAccessibilityNodeProvider): the message, then "\nSent at <time>, Seen|Not seen"
+        // or "\nReceived at <time>", then optional lines (replies, reactions, views).
+        val send = Rules.match(shipped, "org.telegram.messenger", RuleEvent.TEXT_APPEARED, null, "a\nSent at 5:34 AM, Seen")!!
+        val receive = Rules.match(shipped, "org.telegram.messenger", RuleEvent.TEXT_APPEARED, null, "a\nReceived at 5:34 AM")!!
+        assertEquals("Test 102 golf hotel" to "Received at 12:29 AM", Rules.splitAtLabel(receive, "Test 102 golf hotel\nReceived at 12:29 AM"))
+        assertEquals("Test 101 foxtrot" to "Sent at 5:34 AM, Not seen", Rules.splitAtLabel(send, "Test 101 foxtrot\nSent at 5:34 AM, Not seen"))
+        assertEquals("Test 101 foxtrot" to "Sent at 17:34, Seen", Rules.splitAtLabel(send, "Test 101 foxtrot\nSent at 17:34, Seen"))
+        // A line after the label (a reaction can name a person) is not kept; a message of two lines stays whole.
+        assertEquals("Test 103\nsecond line" to "Sent at 5:34 AM, Seen",
+            Rules.splitAtLabel(send, "Test 103\nsecond line\nSent at 5:34 AM, Seen\nInvented Name reacted with a heart\n"))
+        // The last match is the label, so a message that quotes the label's words keeps them.
+        assertEquals("look\nSent at 4:00 PM, Seen" to "Sent at 5:34 AM, Not seen",
+            Rules.splitAtLabel(send, "look\nSent at 4:00 PM, Seen\nSent at 5:34 AM, Not seen"))
+        assertEquals(null, Rules.splitAtLabel(send, "no label here"))
+        assertEquals(null to "Sent at 5:34 AM, Seen", Rules.splitAtLabel(send, "\nSent at 5:34 AM, Seen"))
+    }
+
+    @Test fun aTelegramLabelGoesToTheDetailAndTheMessageToTheContent() {
+        val j = WatchJudge(); j.rules = shipped
+        val pkg = "org.telegram.messenger"
+        fun l(t: String, top: Int) = ShownText(t, 0, top, 720, top + 100)
+        j.look(0, pkg, "chat", 720, true, listOf(l("Test 100 alpha\nReceived at 5:30 AM", 100)), emptyList())
+        val out = j.look(1000, pkg, "chat", 720, true, listOf(l("Test 100 alpha\nReceived at 5:30 AM", 100),
+            l("Test 104 bravo\nReceived at 5:33 AM", 300), l("Test 105 charlie\nSent at 5:34 AM, Not seen", 500)), emptyList())
+        val labels = out.filterIsInstance<WatchJudge.Out.Label>()
+        assertEquals(listOf("received_message" to "Test 104 bravo", "sent_message" to "Test 105 charlie"), labels.map { it.action to it.content })
+        assertEquals(listOf("auto rule telegram_receive: label Received at 5:33 AM", "auto rule telegram_send: label Sent at 5:34 AM, Not seen"),
+            labels.map { it.detail })
+        // The raw row keeps the whole line.
+        assertTrue(out.filterIsInstance<WatchJudge.Out.Raw>().any { it.content == "Test 105 charlie\nSent at 5:34 AM, Not seen" })
+    }
+
+    @Test fun aLineBeforeLabelRuleCanBeImported() {
+        val f = """{"version":1,"rules":[{"id":"r","package":"p","event":"text_appeared","label_regex":"\\nReceived at","action":"received_message","content":"line_before_label"}]}"""
+        assertEquals("line_before_label", readRulesForImport(f).rules.single().content)
+        val unknown = """{"version":1,"rules":[{"id":"r","package":"p","event":"text_appeared","label_regex":"x","action":"received_message","content":"lines"}]}"""
+        assertEquals(1, readRulesForImport(unknown).skipped)
     }
 
     @Test fun aTextAppearedRuleWithLineContentCanBeImported() {
