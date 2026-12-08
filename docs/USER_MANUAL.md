@@ -506,7 +506,9 @@ kept as raw events and show up on the Captured events sheet, but no action is in
   content; `kdl_check.py` and `kdl_locate.py` remove them from rows already exported and say how many
   in their Summary sheet. A rule kept on the phone wins over the shipped one with the same id, so a
   phone that imported a rules file holding the 0.6.0 Telegram rules keeps writing the label until
-  those rules are removed. On a Galaxy A16 5G and a moto g play,
+  those rules are removed. An edited message is not labelled, sent or received: Telegram then reads its
+  time as "edited <time>", which the rules do not match, and an edit is never logged as a new message.
+  Log an edit by hand as `edited_message`. On a Galaxy A16 5G and a moto g play,
   5 of 5 sent and 5 of 5 received Telegram messages were labelled on each phone, none twice and none
   false. Google Messages, rerun with the same build: 5 of 5 sent on each phone, and 5 of 5 received
   on the moto but 4 of 5 on the Galaxy in each of three rounds. The one missed was always the round's
@@ -573,7 +575,8 @@ kept as raw events and show up on the Captured events sheet, but no action is in
   description (event `description_appeared`). Google Messages describes a picture as "You sent an image
   <time>." or "<sender> sent an image <time>.": `google_messages_image_sent` and
   `google_messages_image_received` label them (an MMS picture each way on a Galaxy A16 5G and a moto g play,
-  16 November 2026: 4 of 4 right). Telegram writes "Photo" with "Received at" or "Sent at" in the line,
+  16 November 2026: 4 of 4 right). Those labels carry no content, since a picture has no text; the
+  description, with its time and the sender's name or number, stays on the raw row they refer to. Telegram writes "Photo" with "Received at" or "Sent at" in the line,
   and its rules label that (15 November 2026: both received pictures labelled, and 1 of 2 sent). Messenger
   posts "Sent a photo to you" as a message notification, labelled received (2 of 2). Discord describes
   every picture the same way ("image, button, double tap to enlarge"), and a new picture moves the list

@@ -251,6 +251,11 @@ class TextAppearedRuleTest {
         assertEquals("line_before_label", Rules.match(shipped, "org.telegram.messenger", RuleEvent.TEXT_APPEARED, null, sent)?.content)
         assertEquals(null, Rules.match(shipped, "org.telegram.messenger", RuleEvent.TEXT_APPEARED, null, "Sent at the shop"))
         assertEquals(null, Rules.match(shipped, "org.telegram.messenger", RuleEvent.TEXT_APPEARED, null, "Test 103\nEdited"))
+        // An edited cell reads "Sent at edited 5:34 AM" or "Sent at edited at 5:34 AM" (Telegram 13.2.2 timeString,
+        // EditedMessage and PmEditedTodayAt): not a new message, so no rule matches it.
+        for (edited in listOf("Test 103\nSent at edited 5:34 AM, Seen", "Test 103\nSent at edited at 5:34 AM, Not seen",
+                "Test 104\nReceived at edited 5:34 AM", "Test 104\nReceived at edited yesterday at 5:34 AM"))
+            assertEquals(edited, null, Rules.match(shipped, "org.telegram.messenger", RuleEvent.TEXT_APPEARED, null, edited))
         assertEquals(null, Rules.match(shipped, "org.telegram.messenger", RuleEvent.TAP, null, received))
         assertEquals(null, Rules.match(shipped, "com.example", RuleEvent.TEXT_APPEARED, null, received))
     }
