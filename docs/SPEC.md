@@ -257,6 +257,20 @@ value as text so content cannot run as a formula.
   no clear on send, and its sent line shows before the typed text is written. Recorded looks log it as
   `remember` with list `pending`.
 
+## Message text inside a line
+
+- Rules with event `message_text` label nothing and decide no direction. When a line matches the pattern of
+  one of the package's `message_text` rules, a received label from the side test, or a sent label from a
+  rule with content `line`, carries the pattern's first group (trimmed) as its content instead of the whole
+  line; the raw `text_appeared` row, the "own" and "notified" checks and the once-per-message keys still use
+  the whole line. No match, or a blank group, keeps the whole line. The rule's action is required by the
+  file format and not used. On import the pattern must have a group. Shipped: `messenger_message_text`
+  ("^[^,\n]+, ([\s\S]+), double tap to see sent/receive date and time, double tap and hold to react on
+  message$"): Messenger 587.0.0.54.96 (Galaxy A16 5G, English) builds each message's line as the name, the
+  message and that hint on both sides of a chat, and earlier versions wrote all of it into the content
+  (`kdl_check.py` and `kdl_locate.py` cut those rows down to the message). The hint is English; another
+  language's line does not match and keeps the whole line.
+
 ## Picture descriptions
 
 - Rules with event `description_appeared`: during a look, a view with no text whose content description

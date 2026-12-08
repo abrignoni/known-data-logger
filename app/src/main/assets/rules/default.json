@@ -142,6 +142,16 @@
       "verified_with": "Messenger 587.0.0.54.96 on a Galaxy A16 5G and a moto g play (Android 16, English), 2026-11-15: each send cleared a message box with no view id and none was labelled."
     },
     {
+      "id": "messenger_message_text",
+      "package": "com.facebook.orca",
+      "event": "message_text",
+      "view_id": null,
+      "label_regex": "^[^,\\n]+, ([\\s\\S]+), double tap to see sent/receive date and time, double tap and hold to react on message$",
+      "action": "received_message",
+      "content": null,
+      "verified_with": "Messenger 587.0.0.54.96 on a Galaxy A16 5G (Android 16, English), 2026-11-15 and 16: each message's line was \"<name>, <message>, double tap to see sent/receive date and time, double tap and hold to react on message\" on both sides of a one-to-one chat, so every label (58 of 58, received and sent) carried the name and the hint as well as the message. The action is not used: this rule only reads the message out of the line."
+    },
+    {
       "id": "wire_send",
       "package": "com.wire",
       "event": "typed_text_appeared",

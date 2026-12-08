@@ -85,8 +85,12 @@ class WatchJudge(private val mask: (String?) -> String? = { NotificationMap.mask
 
     private fun masked(t: String?): String? = if (maskCodes) mask(t) else t
 
+    /** A label's content: the message a message_text rule reads out of the line, else the line. */
+    private fun messageOf(pkg: String, shown: String?): String? = shown?.let { Rules.messageText(rules, pkg, it) } ?: shown
+
     /**
-     * A text rule's label: its content and detail. Content "line" is the whole line; "line_before_label" is the
+     * A text rule's label: its content and detail. Content "line" is the whole line, or the message a message_text
+     * rule reads out of it; "line_before_label" is the
      * message without the app's own label, which goes into the detail ("auto rule telegram_send: label Sent at
      * 5:34 AM, Not seen"), so the read state the app showed when the line was labelled is kept. The raw
      * text_appeared row the label refers to keeps the whole line either way.
@@ -95,7 +99,7 @@ class WatchJudge(private val mask: (String?) -> String? = { NotificationMap.mask
         var content: String? = null
         var detail = "auto rule ${rule.id}"
         when (rule.content) {
-            "line" -> content = shown
+            "line" -> content = messageOf(pkg, shown)
             "line_before_label" -> {
                 val split = shown?.let { Rules.splitAtLabel(rule, it) }
                 if (split == null) content = shown else { content = split.first; detail += ": label ${split.second}" }
@@ -161,7 +165,7 @@ class WatchJudge(private val mask: (String?) -> String? = { NotificationMap.mask
             // same message seen again (a chat list's preview of what came in while the chat was open), not a new one.
             if (returned && recentlyIn(receivedLabelled, a.text, now, exact = true)) continue
             remember(receivedLabelled, "received_labelled", a.text, now)
-            out += Out.Label(raw, pkg, "received_message", "in", shown, "auto: text appeared on the left of an open screen", shotAuto)
+            out += Out.Label(raw, pkg, "received_message", "in", messageOf(pkg, shown), "auto: text appeared on the left of an open screen", shotAuto)
         }
         return out
     }

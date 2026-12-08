@@ -178,6 +178,9 @@ class CheckTest(unittest.TestCase):
 
 TG = "org.telegram.messenger"
 GM = "com.google.android.apps.messaging"
+FB = "com.facebook.orca"
+SIDE = "auto: text appeared on the left of an open screen"
+HINT = ", double tap to see sent/receive date and time, double tap and hold to react on message"
 
 
 class OldTelegramLabelTest(unittest.TestCase):
@@ -205,6 +208,14 @@ class OldTelegramLabelTest(unittest.TestCase):
             (r("Invented Name sent an image    5:25 PM .", "auto rule google_messages_image_received", GM), True, None),
             (r(None, "auto rule google_messages_image_sent", GM), False, None),
             (r("Test 108 typed", "auto rule google_messages_send", GM), False, "Test 108 typed"),
+            # Messenger: the name and the hint around the message, on received and sent rows alike.
+            (r(f"Sam, Test 109 kilo, lima{HINT}", SIDE, FB), True, "Test 109 kilo, lima"),
+            (r(f"Sam, Test 110 mike\nnovember{HINT}", "auto rule messenger_send", FB), True, "Test 110 mike\nnovember"),
+            # A newer row holds the message only; a line without the hint, or another app's, is left alone.
+            (r("Test 111 oscar", SIDE, FB), False, "Test 111 oscar"),
+            (r("Open camera.", SIDE, FB), False, "Open camera."),
+            (r(f"Sam, Test 112{HINT}", SIDE, "com.example.chat"), False, f"Sam, Test 112{HINT}"),
+            (r(f"Sam, Test 113{HINT}", "manual", FB), False, f"Sam, Test 113{HINT}"),
         ]
         for row_, changed, after in cases:
             with self.subTest(content=row_["content"], detail=row_["detail"]):
@@ -235,7 +246,7 @@ class OldTelegramLabelTest(unittest.TestCase):
             self.assertEqual((per["t1"]["Status"], per["t2"]["Status"]), ("found", "found"))
             self.assertEqual(per["t1"]["Content"], "Test 201 kilo lima")
             summary = {r["Item"]: r["Value"] for r in sheet(out, "Summary")}
-            self.assertIn("2 row(s) logged by KDL 0.6.0", summary["phoneA: content"])
+            self.assertIn("2 row(s) logged by an earlier KDL", summary["phoneA: content"])
         finally:
             os.chdir(cwd)
             shutil.rmtree(tmp)
