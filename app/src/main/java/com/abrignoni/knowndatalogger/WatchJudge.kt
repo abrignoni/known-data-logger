@@ -86,6 +86,25 @@ class WatchJudge(private val mask: (String?) -> String? = { NotificationMap.mask
     private fun masked(t: String?): String? = if (maskCodes) mask(t) else t
 
     /**
+     * A text rule's label: its content and detail. Content "line" is the whole line; "line_before_label" is the
+     * message without the app's own label, which goes into the detail ("auto rule telegram_send: label Sent at
+     * 5:34 AM, Not seen"), so the read state the app showed when the line was labelled is kept. The raw
+     * text_appeared row the label refers to keeps the whole line either way.
+     */
+    private fun ruleLabel(raw: Long, pkg: String, rule: Rule, shown: String?): Out.Label {
+        var content: String? = null
+        var detail = "auto rule ${rule.id}"
+        when (rule.content) {
+            "line" -> content = shown
+            "line_before_label" -> {
+                val split = shown?.let { Rules.splitAtLabel(rule, it) }
+                if (split == null) content = shown else { content = split.first; detail += ": label ${split.second}" }
+            }
+        }
+        return Out.Label(raw, pkg, rule.action, directionFor(rule.action), content, detail, shotAuto)
+    }
+
+    /**
      * One look at an open screen of an app under test. Each new line is a raw text_appeared row with its side of the
      * screen; a line on the left, not one this phone just sent or was notified of, also gets a received_message
      * label for review. A text_appeared rule or a message_author rule for the package decides instead.
@@ -118,8 +137,7 @@ class WatchJudge(private val mask: (String?) -> String? = { NotificationMap.mask
                     if (!recentlyIn(ruleLabelled, k, now, 600_000, exact = true)) {
                         remember(ruleLabelled, "rule_labelled", k, now)
                         val shown = masked(a.text.take(2000))
-                        out += Out.Label(raw(pkg, shown, "side ${a.side}", out), pkg, typedRule.action, directionFor(typedRule.action),
-                            if (typedRule.content == "line") shown else null, "auto rule ${typedRule.id}", shotAuto)
+                        out += ruleLabel(raw(pkg, shown, "side ${a.side}", out), pkg, typedRule, shown)
                     }
                 }
                 continue
@@ -134,8 +152,7 @@ class WatchJudge(private val mask: (String?) -> String? = { NotificationMap.mask
                 val k = Rules.lineKey(rule, a.text)
                 if (k != null && recentlyIn(ruleLabelled, k, now, 600_000, exact = true)) continue
                 remember(ruleLabelled, "rule_labelled", k, now)
-                out += Out.Label(raw, pkg, rule.action, directionFor(rule.action), if (rule.content == "line") shown else null,
-                    "auto rule ${rule.id}", shotAuto)
+                out += ruleLabel(raw, pkg, rule, shown)
                 continue
             }
             if (a.side != "left" || recentlyIn(recentNotified, a.text, now) || ChatWatch.isTimeOrDate(a.text) ||

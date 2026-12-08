@@ -57,7 +57,8 @@ class LeappOutput:
         self.core = (info.get("leapp_name") or "").lower()
         self.version = info.get("leapp_version")
         db = os.path.join(folder, self.manifest.get("lava_db_name") or "_lava_artifacts.db")
-        self.con = sqlite3.connect(Path(db).as_uri() + "?mode=ro&immutable=1", uri=True)
+        # as_uri() refuses a relative path, so a relative --leapp-output is made absolute first.
+        self.con = sqlite3.connect(Path(db).absolute().as_uri() + "?mode=ro&immutable=1", uri=True)
         self.artifacts = {}
         for category, items in (self.manifest.get("artifacts") or {}).items():
             for a in items:
@@ -338,6 +339,8 @@ def main(argv=None):
         summary += [(f"{dev}: export", os.path.basename(os.path.normpath(e["folder"]))),
                     (f"{dev}: export checks", "; ".join(f"{k}: {v}" for k, v in e["checks"])),
                     (f"{dev}: LEAPP output", f"{out.folder} ({out.core} {out.version})")]
+        if kc.labels_cut_note(e):
+            summary.append((f"{dev}: content", kc.labels_cut_note(e)))
     summary += [
         ("Statuses", "found: one row holds the text with a datetime inside the tolerance. Found with a caveat: "
                      "found (time only), found, time not checked (no datetime column), found, direction not stored, "

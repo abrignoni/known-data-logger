@@ -162,7 +162,7 @@ MEDIASTORE_RE = re.compile(
 def sqlite_ro(path, apply_wal):
     """Read-only connection to a staged copy. immutable=1 when the WAL is not to be applied,
     which also leaves a hot journal unapplied. Path.as_uri() keeps '#' and '?' in names intact."""
-    uri = Path(path).as_uri() + ("?mode=ro" if apply_wal else "?mode=ro&immutable=1")
+    uri = Path(path).absolute().as_uri() + ("?mode=ro" if apply_wal else "?mode=ro&immutable=1")
     return sqlite3.connect(uri, uri=True)
 
 
@@ -1123,6 +1123,8 @@ def main(argv=None):
                      "also hold a text hit; a time field is 'consistent' only when 3 or more entries agree on one epoch."),
         ("Guesses", "Protobuf decodes are schema-less: field numbers and types are guesses."),
     ]
+    if kc.labels_cut_note(export):
+        summary.insert(3, ("Content", kc.labels_cut_note(export)))
     for name, result in export["checks"]:
         if "MISMATCH" in result or "BROKEN" in result:
             summary.insert(3, ("WARNING", f"{name}: {result}"))

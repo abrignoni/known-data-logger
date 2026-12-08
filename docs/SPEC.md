@@ -337,13 +337,17 @@ value as text so content cannot run as a formula.
   new lines; at session stop). A look where lines of the previous look are gone and every line that
   stayed is still at its baseline place is a jump (a fast scroll): nothing on it is new. Rules with
   event `text_appeared` are matched by `label_regex` against the line; content `line` puts the line
-  in the labelled action. A matching rule replaces the side test; an incoming action is skipped
+  in the labelled action, and content `line_before_label` puts only the part before the last match
+  of the pattern, with the first line of the label added to the detail (`auto rule telegram_send:
+  label Sent at 5:34 AM, Not seen`); the raw `text_appeared` row keeps the whole line. A matching rule replaces the side test; an incoming action is skipped
   when a notification of the last 2 minutes held the text. Typed text also counts as this phone's
   own text for 2 minutes; a line holding it is dropped unless a rule labels it outgoing. A rule labels
   a message once in 10 minutes, keyed on the line up to the end of its match, since a line can
   change in place after it came in ("Not seen" to "Seen"). Shipped: `telegram_receive`
   (`\nReceived at \d{1,2}:\d{2}` -> received_message) and `telegram_send`
-  (`\nSent at \d{1,2}:\d{2}` -> sent_message).
+  (`\nSent at \d{1,2}:\d{2}` -> sent_message), both `line_before_label` (0.6.0 shipped
+  them as `line`, which wrote the label into the content; `kdl_check.py` and `kdl_locate.py` remove
+  it from those rows).
 
 ## Version 0.3
 

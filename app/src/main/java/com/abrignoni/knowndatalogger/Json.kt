@@ -70,9 +70,13 @@ data class RulesRead(val rules: List<Rule>, val skipped: Int)
  * Reads a rules file for import. Unlike parseRules, one bad rule does not fail the file: it is
  * counted and left out. A rule is used only when it could ever match and write something: it needs
  * an id, a package, an action, a known event, a view id or a label pattern that compiles, and
- * content that is absent, "last_typed" or "line" (the line a text_appeared rule matched). Throws IllegalArgumentException when the text is not a
+ * content that is absent, "last_typed", "line" (the line a text_appeared rule matched) or "line_before_label" (that line
+ * without the label the rule matched). Throws IllegalArgumentException when the text is not a
  * rules file at all.
  */
+/** The content values a rule can have, besides none. */
+val RULE_CONTENTS = setOf("last_typed", "line", "line_before_label")
+
 fun readRulesForImport(text: String): RulesRead {
     val arr = try { JSONObject(text).getJSONArray("rules") } catch (e: Exception) {
         throw IllegalArgumentException("Not a KDL rules file")
@@ -94,7 +98,7 @@ fun readRulesForImport(text: String): RulesRead {
             (r.viewId != null || r.labelRegex != null) && (r.event != RuleEvent.MESSAGE_AUTHOR || r.viewId != null || r.labelRegex != null) &&
             (r.event != RuleEvent.DESCRIPTION || r.labelRegex != null) &&
             (r.labelRegex == null || runCatching { Regex(r.labelRegex) }.isSuccess) &&
-            (r.content == null || r.content == "last_typed" || r.content == "line")
+            (r.content == null || r.content in RULE_CONTENTS)
         if (usable) out += r!! else skipped++
     }
     return RulesRead(out, skipped)

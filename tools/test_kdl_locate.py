@@ -478,6 +478,23 @@ class UnitTest(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(d)), ["a#b.db"])
         shutil.rmtree(d)
 
+    def test_sqlite_ro_takes_a_relative_path(self):
+        d = tempfile.mkdtemp()
+        cwd = os.getcwd()
+        try:
+            c = sqlite3.connect(os.path.join(d, "r.db"))
+            c.execute("CREATE TABLE t (x)")
+            c.commit()
+            c.close()
+            os.chdir(d)
+            for wal in (False, True):
+                con = kl.sqlite_ro("r.db", wal)
+                self.assertEqual(con.execute("SELECT name FROM sqlite_master").fetchone()[0], "t")
+                con.close()
+        finally:
+            os.chdir(cwd)
+            shutil.rmtree(d)
+
 
 if __name__ == "__main__":
     unittest.main()

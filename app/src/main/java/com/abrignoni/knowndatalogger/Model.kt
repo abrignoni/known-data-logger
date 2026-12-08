@@ -395,7 +395,8 @@ object ViewTree {
 /**
  * One auto-label rule. Matches one event type (tap or field_cleared) in one package by view id
  * and/or label (regex, case insensitive). content = "last_typed" copies the text typed just
- * before the tap, or the text that was cleared.
+ * before the tap, or the text that was cleared. content = "line" copies the line a text rule matched;
+ * "line_before_label" copies only the part before the label the rule matched (Rules.splitAtLabel).
  */
 data class Rule(
     val id: String,
@@ -433,6 +434,22 @@ object Rules {
     fun lineKey(rule: Rule, line: String): String? {
         val m = rule.regex?.find(line) ?: return null
         return "${rule.id}|${line.substring(0, m.range.last + 1)}"
+    }
+
+    /**
+     * For content "line_before_label": the message and the app's own label, split at the start of the last
+     * match of the rule's label_regex. Telegram 13.2.2 builds a message cell's text as the message, then
+     * "\nSent at <time>, Seen" (or "Not seen") or "\nReceived at <time>", then optional lines (replies,
+     * reactions, views) (ChatMessageAccessibilityNodeProvider, DrKLO/Telegram 21f7d109da6a, "update to
+     * 13.2.2"). The message is everything before the label, trailing white space removed, null when blank;
+     * the label is the first line from the match on, so a reaction line, which can hold a name, is not kept.
+     * Null when the rule has no label_regex or it does not match.
+     */
+    fun splitAtLabel(rule: Rule, line: String): Pair<String?, String>? {
+        val m = rule.regex?.findAll(line)?.lastOrNull() ?: return null
+        val message = line.substring(0, m.range.first).trimEnd().ifBlank { null }
+        val label = line.substring(m.range.first).trim().lineSequence().first().trim()
+        return message to label
     }
 
     /** True when one text change removed all of the previous text (at least 2 characters). */
