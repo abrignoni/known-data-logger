@@ -504,7 +504,9 @@ kept as raw events and show up on the Captured events sheet, but no action is in
   alone; Telegram's own words ("Sent at 5:34 AM, Not seen", "Received at 5:30 AM") go in its detail, so
   the read state Telegram showed when KDL labelled it is kept. KDL 0.6.0 wrote those words into the
   content; `kdl_check.py` and `kdl_locate.py` remove them from rows already exported and say how many
-  in their Summary sheet. On a Galaxy A16 5G and a moto g play,
+  in their Summary sheet. A rule kept on the phone wins over the shipped one with the same id, so a
+  phone that imported a rules file holding the 0.6.0 Telegram rules keeps writing the label until
+  those rules are removed. On a Galaxy A16 5G and a moto g play,
   5 of 5 sent and 5 of 5 received Telegram messages were labelled on each phone, none twice and none
   false. Google Messages, rerun with the same build: 5 of 5 sent on each phone, and 5 of 5 received
   on the moto but 4 of 5 on the Galaxy in each of three rounds. The one missed was always the round's
