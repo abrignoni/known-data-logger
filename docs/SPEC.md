@@ -265,6 +265,9 @@ value as text so content cannot run as a formula.
   text_appeared rule (one label per message key in 10 minutes). Shipped: `google_messages_image_sent`
   ("^You sent an? (image|picture|photo|video|GIF)\b.*", sent_message) before
   `google_messages_image_received` ("^.+ sent an? (image|picture|photo|video|GIF)\b.*", received_message).
+  Both have no content: a picture has no text, and the description holds the time and, for a received
+  picture, the sender. The raw row keeps the description. (0.6.0 shipped them with content `line`, which
+  wrote the description into the content; `kdl_check.py` and `kdl_locate.py` clear it from those rows.)
 
 ## Recorded looks (testing only)
 
@@ -347,7 +350,10 @@ value as text so content cannot run as a formula.
   (`\nReceived at \d{1,2}:\d{2}` -> received_message) and `telegram_send`
   (`\nSent at \d{1,2}:\d{2}` -> sent_message), both `line_before_label` (0.6.0 shipped
   them as `line`, which wrote the label into the content; `kdl_check.py` and `kdl_locate.py` remove
-  it from those rows).
+  it from those rows). An edited message is not labelled: Telegram 13.2.2 writes its time as "edited
+  5:34 AM" or "edited at 5:34 AM" (ChatMessageCell.timeString, PmEditedTodayAt), so the line reads
+  "Sent at edited ..." and neither pattern matches. A message labelled before its edit is not labelled
+  again, and no `edited_message` is inferred.
 
 ## Version 0.3
 

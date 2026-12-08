@@ -177,6 +177,7 @@ class CheckTest(unittest.TestCase):
 
 
 TG = "org.telegram.messenger"
+GM = "com.google.android.apps.messaging"
 
 
 class OldTelegramLabelTest(unittest.TestCase):
@@ -199,6 +200,11 @@ class OldTelegramLabelTest(unittest.TestCase):
             (r("Sent at the shop"), False, "Sent at the shop"),
             (r(None), False, None),
             (r("\nSent at 5:34 AM, Seen"), True, None),
+            # Google Messages pictures: 0.6.0 wrote the description, which is no message text.
+            (r("You sent an image    5:26 PM .", "auto rule google_messages_image_sent", GM), True, None),
+            (r("Invented Name sent an image    5:25 PM .", "auto rule google_messages_image_received", GM), True, None),
+            (r(None, "auto rule google_messages_image_sent", GM), False, None),
+            (r("Test 108 typed", "auto rule google_messages_send", GM), False, "Test 108 typed"),
         ]
         for row_, changed, after in cases:
             with self.subTest(content=row_["content"], detail=row_["detail"]):

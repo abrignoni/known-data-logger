@@ -176,8 +176,11 @@ class CaptureLogicTest {
         fun l(t: String, top: Int, left: Int) = ShownText(t, left, top, left + 500, top + 400)
         j.look(0, gm, "chat", 720, true, listOf(l("Test 490 hi", 100, 200)), emptyList())
         val out = j.look(1000, gm, "chat", 720, true, listOf(l("Test 490 hi", 50, 200),
-            l("(689) 325-6699 sent an image    5:25 PM .", 500, 13), l("You sent an image    5:26 PM .", 950, 179)), emptyList())
+            l("(555) 010-0199 sent an image    5:25 PM .", 500, 13), l("You sent an image    5:26 PM .", 950, 179)), emptyList())
         assertEquals(listOf("received_message", "sent_message"), out.filterIsInstance<WatchJudge.Out.Label>().map { it.action })
+        // A picture has no text: the description (sender and time included) stays on the raw row, not in the label's content.
+        assertEquals(listOf(null, null), out.filterIsInstance<WatchJudge.Out.Label>().map { it.content })
+        assertTrue(out.filterIsInstance<WatchJudge.Out.Raw>().any { it.content == "You sent an image    5:26 PM ." })
     }
 
     @Test fun typedTextThatComesIntoTheListIsASendWhereARuleSaysSo() {

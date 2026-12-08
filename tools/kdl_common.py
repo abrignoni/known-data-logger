@@ -38,30 +38,44 @@ MIN_CONTAINED = 6     # shorter single-word text is matched whole only, and flag
 PHONE_RE = re.compile(r"^\+?[\d\s().\-]{7,}$")
 
 
-# KDL 0.6.0 shipped the Telegram rules with content "line", which wrote Telegram's own label into the
-# content: the message, then "\nSent at <time>, Seen" (or "Not seen") or "\nReceived at <time>", then
-# optional lines (ChatMessageAccessibilityNodeProvider, DrKLO/Telegram 21f7d109da6a, "update to 13.2.2").
-# Later versions write only the message (content "line_before_label") and put the label in the detail. Rows already exported are cut
-# here the same way, at the last match, so the message is searched. Keyed on the package and the exact
-# detail 0.6.0 wrote; a newer row's detail goes on (": label ...") and is never cut twice.
-OLD_RULE_LABELS = {
-    "org.telegram.messenger": (frozenset({"auto rule telegram_send", "auto rule telegram_receive"}),
-                               re.compile(r"\n(?:Sent|Received) at \d{1,2}:\d{2}", re.IGNORECASE)),
+# KDL 0.6.0 rules that wrote the app's own words into the content, keyed on the package and the exact
+# detail 0.6.0 wrote; rows already exported are put right here before searching.
+# - Telegram: content "line" wrote Telegram's label after the message: "\nSent at <time>, Seen" (or "Not
+#   seen") or "\nReceived at <time>", then optional lines (ChatMessageAccessibilityNodeProvider,
+#   DrKLO/Telegram 21f7d109da6a, "update to 13.2.2"). Later versions write only the message (content
+#   "line_before_label") and put the label in the detail, which then goes on (": label ..."), so a newer
+#   row is never cut twice. The cut is at the last match.
+# - Google Messages pictures: content "line" wrote the picture's description ("You sent an image <time>."
+#   or "<sender> sent an image <time>."), which is no message text. Later versions write no content; the
+#   raw description_appeared row keeps the description either way.
+_TELEGRAM_LABEL = re.compile(r"\n(?:Sent|Received) at \d{1,2}:\d{2}", re.IGNORECASE)
+
+
+def _cut_telegram_label(content):
+    last = None
+    for last in _TELEGRAM_LABEL.finditer(content):
+        pass
+    return content if last is None else content[:last.start()].rstrip() or None
+
+
+OLD_RULE_CONTENT = {
+    ("org.telegram.messenger", "auto rule telegram_send"): _cut_telegram_label,
+    ("org.telegram.messenger", "auto rule telegram_receive"): _cut_telegram_label,
+    ("com.google.android.apps.messaging", "auto rule google_messages_image_sent"): lambda content: None,
+    ("com.google.android.apps.messaging", "auto rule google_messages_image_received"): lambda content: None,
 }
 
 
 def cut_old_rule_label(row):
-    """True when the row's content held a label an old rule wrote into it; the content is cut in place."""
-    rule = OLD_RULE_LABELS.get(row.get("app_package"))
+    """True when the row's content held words an old rule wrote into it; the content is put right in place."""
+    fix = OLD_RULE_CONTENT.get((row.get("app_package"), row.get("detail")))
     content = row.get("content")
-    if row.get("kind") != "action" or not rule or row.get("detail") not in rule[0] or not isinstance(content, str):
+    if row.get("kind") != "action" or not fix or not isinstance(content, str):
         return False
-    last = None
-    for last in rule[1].finditer(content):
-        pass
-    if last is None:
+    new = fix(content)
+    if new == content:
         return False
-    row["content"] = content[:last.start()].rstrip() or None
+    row["content"] = new
     return True
 
 
@@ -275,8 +289,9 @@ def labels_cut_note(export):
     n = export.get("labels_cut") or 0
     if not n:
         return None
-    return (f"{n} row(s) logged by KDL 0.6.0's Telegram rules held Telegram's \"Sent at\" or \"Received at\" "
-            "label after the message; it was removed before searching, and the Content column shows the message only")
+    return (f"{n} row(s) logged by KDL 0.6.0's Telegram or Google Messages picture rules held the app's own words "
+            "(Telegram's \"Sent at\" or \"Received at\" label after the message, or a picture's description); they were "
+            "removed before searching, and the Content column shows the message only (none for a picture)")
 
 
 def entry_label(r):
