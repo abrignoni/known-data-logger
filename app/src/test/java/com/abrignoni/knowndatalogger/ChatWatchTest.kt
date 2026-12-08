@@ -307,6 +307,50 @@ class TextAppearedRuleTest {
         assertTrue(out.filterIsInstance<WatchJudge.Out.Raw>().any { it.content == "Test 105 charlie\nSent at 5:34 AM, Not seen" })
     }
 
+    // Messenger 587.0.0.54.96: each message's line is the name, the message and a fixed hint, on both sides.
+    private val hint = ", double tap to see sent/receive date and time, double tap and hold to react on message"
+
+    @Test fun messengersMessageIsReadOutOfItsLine() {
+        val pkg = "com.facebook.orca"
+        assertEquals("Test 101 foxtrot", Rules.messageText(shipped, pkg, "Sam, Test 101 foxtrot$hint"))
+        // A message holding commas, or two lines, stays whole; only the first comma ends the name.
+        assertEquals("Test 102, golf, hotel", Rules.messageText(shipped, pkg, "Sam, Test 102, golf, hotel$hint"))
+        assertEquals("Test 103\nsecond line", Rules.messageText(shipped, pkg, "Sam, Test 103\nsecond line$hint"))
+        // No hint, no name, another app or a blank message: no message is read, and the line is used as it is.
+        assertEquals(null, Rules.messageText(shipped, pkg, "Sam, Test 104 india"))
+        assertEquals(null, Rules.messageText(shipped, pkg, "Test 105 juliett$hint"))
+        assertEquals(null, Rules.messageText(shipped, "com.example.chat", "Sam, Test 106$hint"))
+        assertEquals(null, Rules.messageText(shipped, pkg, "Sam,  $hint"))
+        // It is not a text_appeared rule: it labels nothing by itself.
+        assertEquals(null, Rules.match(shipped, pkg, RuleEvent.TEXT_APPEARED, null, "Sam, Test 107$hint"))
+    }
+
+    @Test fun messengerLabelsCarryTheMessageAndTheRawRowTheWholeLine() {
+        val j = WatchJudge(); j.rules = shipped
+        val pkg = "com.facebook.orca"
+        fun l(t: String, top: Int, left: Int) = ShownText(t, left, top, left + 400, top + 100)
+        j.look(0, pkg, "chat", 720, true, listOf(l("Sam, Test 200 alpha$hint", 100, 36)), emptyList())
+        j.rememberOwn("Test 202 charlie", 1000)
+        val out = j.look(2000, pkg, "chat", 720, true, listOf(l("Sam, Test 200 alpha$hint", 100, 36),
+            l("Sam, Test 201 bravo$hint", 300, 36), l("Sam, Test 202 charlie$hint", 500, 300)), emptyList())
+        val labels = out.filterIsInstance<WatchJudge.Out.Label>()
+        // The side still decides a received message, and the typed text a sent one.
+        assertEquals(listOf("received_message" to "Test 201 bravo", "sent_message" to "Test 202 charlie"), labels.map { it.action to it.content })
+        assertEquals(listOf("auto: text appeared on the left of an open screen", "auto rule messenger_send"), labels.map { it.detail })
+        val raws = out.filterIsInstance<WatchJudge.Out.Raw>().map { it.content }
+        assertTrue(raws.contains("Sam, Test 201 bravo$hint"))
+        assertTrue(raws.contains("Sam, Test 202 charlie$hint"))
+    }
+
+    @Test fun aMessageTextRuleNeedsAGroup() {
+        val ok = """{"rules":[{"id":"m","package":"p","event":"message_text","label_regex":"^[^,]+, (.+), hint$","action":"received_message"}]}"""
+        val noGroup = """{"rules":[{"id":"m","package":"p","event":"message_text","label_regex":"hint$","action":"received_message"}]}"""
+        val noPattern = """{"rules":[{"id":"m","package":"p","event":"message_text","view_id":"p:id/x","action":"received_message"}]}"""
+        assertEquals(RuleEvent.MESSAGE_TEXT, readRulesForImport(ok).rules.single().event)
+        assertEquals(1, readRulesForImport(noGroup).skipped)
+        assertEquals(1, readRulesForImport(noPattern).skipped)
+    }
+
     @Test fun aLineBeforeLabelRuleCanBeImported() {
         val f = """{"version":1,"rules":[{"id":"r","package":"p","event":"text_appeared","label_regex":"\\nReceived at","action":"received_message","content":"line_before_label"}]}"""
         assertEquals("line_before_label", readRulesForImport(f).rules.single().content)

@@ -153,6 +153,14 @@ object RuleEvent {
      * hint). The label pattern is matched against the line; the label carries the line, once per message.
      */
     const val TYPED_TEXT = "typed_text_appeared"
+    /**
+     * Not an event: how to read the message out of a line the app wraps in its own words. The label pattern's first
+     * group is the message; a received or sent label for a line it matches carries only that group, and the raw
+     * text_appeared row keeps the whole line. It decides nothing about direction. (Messenger 587.0.0.54.96, Galaxy
+     * A16 5G, English: each message's line is "<name>, <message>, double tap to see sent/receive date and time,
+     * double tap and hold to react on message", the same on both sides of the chat.)
+     */
+    const val MESSAGE_TEXT = "message_text"
 }
 
 /** Allowed values for Entry.timeQuality. */
@@ -451,6 +459,15 @@ object Rules {
         val label = line.substring(m.range.first).trim().lineSequence().first().trim()
         return message to label
     }
+
+    /**
+     * The message in [line] by the package's message_text rule: the first group of the first rule whose pattern
+     * matches, trimmed. Null when no rule matches or the group is blank, and the line is then used as it is.
+     */
+    fun messageText(rules: List<Rule>, pkg: String, line: String): String? =
+        rules.asSequence().filter { it.pkg == pkg && it.event == RuleEvent.MESSAGE_TEXT }
+            .mapNotNull { r -> r.regex?.find(line)?.groups?.get(1)?.value?.trim()?.ifBlank { null } }
+            .firstOrNull()
 
     /** True when one text change removed all of the previous text (at least 2 characters). */
     fun isBulkClear(before: String?, added: Int, removed: Int): Boolean =

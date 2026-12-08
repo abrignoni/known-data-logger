@@ -578,7 +578,14 @@ kept as raw events and show up on the Captured events sheet, but no action is in
   16 November 2026: 4 of 4 right). Those labels carry no content, since a picture has no text; the
   description, with its time and the sender's name or number, stays on the raw row they refer to. Telegram writes "Photo" with "Received at" or "Sent at" in the line,
   and its rules label that (15 November 2026: both received pictures labelled, and 1 of 2 sent). Messenger
-  posts "Sent a photo to you" as a message notification, labelled received (2 of 2). Discord describes
+  posts "Sent a photo to you" as a message notification, labelled received (2 of 2).
+  Messenger's own words: each Messenger message reads on the screen as the name, the message and ", double
+  tap to see sent/receive date and time, double tap and hold to react on message" (Messenger 587.0.0.54.96,
+  Galaxy A16 5G, English), on both sides of the chat. Labels carry only the message
+  (`messenger_message_text`); the raw row keeps the whole line. Earlier versions wrote the whole line into
+  the content, so no label equalled a parsed message; `kdl_check.py` and `kdl_locate.py` cut those rows down
+  to the message and count them in their Summary sheet. On a phone in another language the hint differs,
+  the rule does not match, and the label keeps the whole line. Discord describes
   every picture the same way ("image, button, double tap to enlarge"), and a new picture moves the list
   by exactly one picture, so the screen holds the same lines at the same places before and after:
   0 of 3 received pictures could be seen, and Discord has no picture rule. Snapchat and Zangi pictures

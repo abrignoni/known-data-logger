@@ -38,8 +38,8 @@ MIN_CONTAINED = 6     # shorter single-word text is matched whole only, and flag
 PHONE_RE = re.compile(r"^\+?[\d\s().\-]{7,}$")
 
 
-# KDL 0.6.0 rules that wrote the app's own words into the content, keyed on the package and the exact
-# detail 0.6.0 wrote; rows already exported are put right here before searching.
+# Rules of KDL 0.6.0 and before that wrote the app's own words into the content, keyed on the package and
+# the exact detail they wrote; rows already exported are put right here before searching.
 # - Telegram: content "line" wrote Telegram's label after the message: "\nSent at <time>, Seen" (or "Not
 #   seen") or "\nReceived at <time>", then optional lines (ChatMessageAccessibilityNodeProvider,
 #   DrKLO/Telegram 21f7d109da6a, "update to 13.2.2"). Later versions write only the message (content
@@ -48,6 +48,10 @@ PHONE_RE = re.compile(r"^\+?[\d\s().\-]{7,}$")
 # - Google Messages pictures: content "line" wrote the picture's description ("You sent an image <time>."
 #   or "<sender> sent an image <time>."), which is no message text. Later versions write no content; the
 #   raw description_appeared row keeps the description either way.
+# - Messenger: each message's line is "<name>, <message>, double tap to see sent/receive date and time,
+#   double tap and hold to react on message" on both sides (Messenger 587.0.0.54.96, Galaxy A16 5G, English),
+#   and both the received labels and messenger_send's copied the whole line. Later versions read the message
+#   out with the messenger_message_text rule, so a newer row no longer ends with the hint and is left alone.
 _TELEGRAM_LABEL = re.compile(r"\n(?:Sent|Received) at \d{1,2}:\d{2}", re.IGNORECASE)
 
 
@@ -58,7 +62,19 @@ def _cut_telegram_label(content):
     return content if last is None else content[:last.start()].rstrip() or None
 
 
+_MESSENGER_LINE = re.compile(
+    r"[^,\n]+, ([\s\S]+), double tap to see sent/receive date and time, double tap and hold to react on message",
+    re.IGNORECASE)
+
+
+def _messenger_message(content):
+    m = _MESSENGER_LINE.fullmatch(content)
+    return content if m is None else m.group(1).strip() or content
+
+
 OLD_RULE_CONTENT = {
+    ("com.facebook.orca", "auto rule messenger_send"): _messenger_message,
+    ("com.facebook.orca", "auto: text appeared on the left of an open screen"): _messenger_message,
     ("org.telegram.messenger", "auto rule telegram_send"): _cut_telegram_label,
     ("org.telegram.messenger", "auto rule telegram_receive"): _cut_telegram_label,
     ("com.google.android.apps.messaging", "auto rule google_messages_image_sent"): lambda content: None,
@@ -289,9 +305,10 @@ def labels_cut_note(export):
     n = export.get("labels_cut") or 0
     if not n:
         return None
-    return (f"{n} row(s) logged by KDL 0.6.0's Telegram or Google Messages picture rules held the app's own words "
-            "(Telegram's \"Sent at\" or \"Received at\" label after the message, or a picture's description); they were "
-            "removed before searching, and the Content column shows the message only (none for a picture)")
+    return (f"{n} row(s) logged by an earlier KDL held the app's own words in the content (Telegram's \"Sent at\" or "
+            "\"Received at\" label after the message, a Google Messages picture's description, or Messenger's name and "
+            "\"double tap\" hint around the message); they were removed before searching, and the Content column shows "
+            "the message only (none for a picture)")
 
 
 def entry_label(r):

@@ -360,5 +360,6 @@ private fun eventLabel(event: String): String = when (event) {
     RuleEvent.NOTIFICATION -> "Notification"
     RuleEvent.DESCRIPTION -> "Picture description"
     RuleEvent.TYPED_TEXT -> "Typed text on screen"
+    RuleEvent.MESSAGE_TEXT -> "Message inside a line"
     else -> event
 }
