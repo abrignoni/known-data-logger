@@ -971,6 +971,9 @@ Copy the export off the phone with `adb pull`. The demo export went to `Document
 adb pull /sdcard/Documents/KDL-exports/kdl_msg-demo-01_phone_A_20261109T051237Z
 ```
 
+Once the export is on your computer, hash every file in it and keep the hashes in your case notes,
+as you would for any other data you acquire.
+
 In `actions.jsonl` the original row of an entry carries `screenshot` and `view_tree`, each with the
 file name, its SHA-256 and a status; `actions.csv` has the same in `view_tree_file`,
 `view_tree_status` and `view_tree_sha256`. After each capture there is also a `capture_files` row
