@@ -48,6 +48,9 @@ class Repo private constructor(private val context: Context) {
         const val KEY_RECORD_LOOKS = "record_screen_looks"
         /** Set while a session that was started without the capture service is running. */
         const val KEY_HAND_ONLY = "session_hand_only"
+        /** The build and the rules hash of the last logger_build row, to tell when a new one is due. */
+        const val KEY_LOGGED_BUILD = "logged_logger_build"
+        const val KEY_LOGGED_RULES = "logged_rules_sha256"
         val DEFAULT_CAPTURE_PACKAGES = setOf("com.android.systemui", "com.android.settings")
     }
 
@@ -104,6 +107,40 @@ class Repo private constructor(private val context: Context) {
                 "; looks=${if (capture && flag(KEY_RECORD_LOOKS, false)) "on" else "off"}" +
                 "; notifications=${if (notificationAccess()) "listener" else "accessibility"}"),
             s, kind = Kind.SYSTEM_EVENT)
+        logBuild(LoggerBuild.SESSION_START)
+    }
+
+    // ---- Which build and rules a session ran under ----
+
+    /** This KDL build as installed now, and the rules in effect now. */
+    fun currentBuild(): LoggerBuild {
+        val self = pm.getPackageInfo(context.packageName, 0)
+        val code = if (Build.VERSION.SDK_INT >= 28) self.longVersionCode else @Suppress("DEPRECATION") self.versionCode.toLong()
+        val bundled = bundledRules()
+        val local = localRules()
+        return LoggerBuild(
+            versionName = self.versionName, versionCode = code, lastUpdateMs = self.lastUpdateTime,
+            commit = BuildConfig.GIT_COMMIT, dirty = BuildConfig.GIT_DIRTY,
+            rulesSha256 = rulesDigest(Rules.merge(bundled, local)), bundledRules = bundled.size, localRules = local.size,
+        )
+    }
+
+    private fun logBuild(reason: String, b: LoggerBuild = currentBuild()) {
+        log(Draft(action = LoggerBuild.ACTION, source = Source.SYSTEM, detail = b.detail(reason)), kind = Kind.SYSTEM_EVENT)
+        db.putSetting(KEY_LOGGED_BUILD, b.buildKey)
+        db.putSetting(KEY_LOGGED_RULES, b.rulesSha256)
+    }
+
+    /**
+     * During a session, logs a logger_build row when the build or the rules in effect differ from
+     * the last row logged. Called when capture reconnects (KDL's own update restarts it) and after
+     * the rules change. Does nothing outside a session: the next start logs the build anyway.
+     */
+    fun logBuildIfChanged() {
+        if (!sessionActive) return
+        val b = currentBuild()
+        val reason = LoggerBuild.reasonToLog(db.setting(KEY_LOGGED_BUILD), db.setting(KEY_LOGGED_RULES), b) ?: return
+        logBuild(reason, b)
     }
 
     fun stopSession() {
@@ -168,6 +205,7 @@ class Repo private constructor(private val context: Context) {
         rulesFile().writeText(rulesToJson(Rules.merge(localRulesForWrite(), listOf(rule))))
         log(Draft(appPackage = rule.pkg, action = "rule_taught", source = Source.SYSTEM,
             detail = "${rule.id}: ${rule.event} ${rule.viewId ?: rule.labelRegex} -> ${rule.action}"), kind = Kind.SYSTEM_EVENT)
+        logBuildIfChanged()
     }
 
     /** The local rules as a rules file, for sharing. Refuses, like saving does, when rules.json does not read cleanly. */
@@ -180,11 +218,13 @@ class Repo private constructor(private val context: Context) {
         log(Draft(action = "rules_imported", source = Source.SYSTEM,
             detail = "${plural(rules.size, "rule")} from ${fileName ?: "a file"}: " + rules.joinToString(", ") { it.id }.take(600)),
             kind = Kind.SYSTEM_EVENT)
+        logBuildIfChanged()
     }
 
     fun removeLocalRule(id: String) {
         rulesFile().writeText(rulesToJson(localRulesForWrite().filter { it.id != id }))
         log(Draft(action = "rule_removed", source = Source.SYSTEM, detail = id), kind = Kind.SYSTEM_EVENT)
+        logBuildIfChanged()
     }
 
     fun screensDir(): File = File(context.filesDir, "screens").apply { mkdirs() }
@@ -529,6 +569,8 @@ class Repo private constructor(private val context: Context) {
                 put("first_install_ms", self.firstInstallTime)
                 put("last_update_ms", self.lastUpdateTime)
             })
+            // The version above is the one installed at export. What each session ran under is here.
+            put("sessions", sessionBuilds(rows))
             put("scenario_id", scenarioId)
             put("device_label", deviceLabel)
             put("profiles", JSONArray(db.profiles().map { profileJson(it) }))

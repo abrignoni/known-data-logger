@@ -200,15 +200,18 @@ def session_windows(export, tol):
     """[(start_ms, end_ms, how)] the capture sessions ran, padded by the exact tolerance."""
     cur = md.current(export["rows"])
     pad = tol["exact"] * 1000
-    out, start = [], None
-    for r in cur:
-        if r["action"] == "capture_session_start":
-            start = r["utc_ms"]
-        elif r["action"] == "capture_session_stop" and start is not None:
-            out.append((start - pad, r["utc_ms"] + pad, "capture session"))
-            start = None
-    if start is not None:
-        out.append((start - pad, max(r["utc_ms"] for r in cur) + pad, "capture session with no stop row"))
+    out = []
+    sessions = md.session_builds(cur)
+    for i, (start, stop, builds) in enumerate(sessions):
+        if stop is None and i < len(sessions) - 1:
+            continue  # a start with no stop before the next start: not a window, as before
+        # The build the session started under; later changes are on the documentation's Scenario sheet.
+        build = md.build_text(builds[0][1]) if builds else md.NO_BUILD_ROW
+        if stop is not None:
+            out.append((start["utc_ms"] - pad, stop["utc_ms"] + pad, f"capture session; KDL {build}"))
+        else:
+            out.append((start["utc_ms"] - pad, max(r["utc_ms"] for r in cur) + pad,
+                        f"capture session with no stop row; KDL {build}"))
     if not out and cur:
         acts = [r["utc_ms"] for r in cur if r["kind"] == "action"] or [r["utc_ms"] for r in cur]
         out.append((min(acts) - pad, max(acts) + pad, "first to last entry (no session rows: a guess)"))

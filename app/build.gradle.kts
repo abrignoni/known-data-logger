@@ -3,6 +3,16 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// The commit the APK was built from, and whether the tree had changes not in that commit, so a
+// session can record which build ran it. Null when git is not there (a source tarball). No build
+// time is embedded, so a build from a clean tag stays reproducible.
+fun git(vararg args: String): String? = try {
+    val out = providers.exec { commandLine("git", *args); isIgnoreExitValue = true }
+    if (out.result.get().exitValue == 0) out.standardOutput.asText.get().trim() else null
+} catch (e: Exception) { null }
+val gitCommit: String? = git("rev-parse", "HEAD")?.takeIf { Regex("[0-9a-f]{40}").matches(it) }
+val gitDirty: Boolean? = if (gitCommit == null) null else git("status", "--porcelain")?.isNotEmpty()
+
 android {
     namespace = "com.abrignoni.knowndatalogger"
     compileSdk {
@@ -15,6 +25,8 @@ android {
         targetSdk = 36
         versionCode = 9
         versionName = "0.6.0"
+        buildConfigField("String", "GIT_COMMIT", gitCommit?.let { "\"$it\"" } ?: "null")
+        buildConfigField("Boolean", "GIT_DIRTY", gitDirty?.toString() ?: "null")
     }
 
     // Release signing reads the keystore from the builder's own ~/.gradle/gradle.properties, never
@@ -49,6 +61,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     testOptions {
         unitTests.isReturnDefaultValues = true

@@ -853,7 +853,7 @@ private val SYSTEM_LABELS = mapOf(
     "capture_service_connected" to "Capture resumed", "capture_service_disconnected" to "Capture paused",
     "boot_detected" to "Phone restarted", "clock_change_detected" to "Clock changed", "export" to "Exported",
     "export_failed" to "Export failed", "profile_snapshot" to "Device snapshot", "app_installed" to "App installed",
-    "app_updated" to "App updated", "app_removed" to "App removed", "app_data_cleared" to "App data cleared",
+    "logger_build" to "Logger build", "app_updated" to "App updated", "app_removed" to "App removed", "app_data_cleared" to "App data cleared",
     "app_version_changed_since_last_seen" to "App version changed", "rule_taught" to "Rule taught",
     "rule_removed" to "Rule removed", "hash_chain_backfilled" to "Hash chain started",
     "rules_imported" to "Rules imported", "log_started_over" to "Started over",

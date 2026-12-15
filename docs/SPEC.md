@@ -102,7 +102,11 @@ content fields carry a warning saying so.
 
 `manifest.json`: schema version, logger package and version, logger install time, scenario id,
 device label, device profile snapshots, apps under test, checker tolerances, export utc_ms and
-elapsed_ms, final boot_count, sha256 of actions.jsonl.
+elapsed_ms, final boot_count, sha256 of actions.jsonl. The logger version is the one installed at
+export. `sessions` lists each capture session (start and stop seq and utc_ms) with the
+`logger_build` rows written inside it (seq, utc_ms, reason, version_name, version_code,
+last_update_ms, commit, dirty, rules_sha256, as strings copied from the row; `unknown` where the
+build had no value). Sessions from builds before this row existed have an empty list.
 
 `actions.jsonl`, one object per row:
 
@@ -388,6 +392,20 @@ value as text so content cannot run as a formula.
   (anchored, case-insensitive); a cleared field needs a view id. Saving refuses when `rules.json`
   exists but does not parse cleanly. Taught and removed rules are logged; the manifest lists every rule in effect with its
   origin (bundled or local).
+- `logger_build` records which build of KDL and which rules a session ran under. It is written
+  right after every `capture_session_start`, and during a session when the build or the rules in
+  effect change: at the first capture reconnect after KDL itself is updated (the update restarts
+  the service, and the package receiver below ignores KDL), and after a rule is taught, imported
+  or removed. A `rules.json` pushed with adb during a session is read at the next capture
+  reconnect, and the row is written then. Its detail is `key=value` pairs joined by `; `: reason (`session_start`,
+  `build_changed`, `rules_changed`), version_name, version_code, last_update_ms (the install time
+  of this build, which changes on every install even when the name and code do not), commit and
+  dirty (the git commit the APK was built from and whether the tree had changes not in it, set by
+  Gradle; `unknown` without git), rules_sha256, bundled_rules and local_rules (counts). The rules
+  hash is SHA-256 over the merged rules in effect, sorted by id, each written as its fields in the
+  order id, package, event, view_id, label_regex, action, content, verified_with, each field as
+  name, `:`, its length in UTF-8 bytes, `:`, the value, newline, or name, `:-`, newline when null.
+  No build time is embedded, so a build from a clean tag stays reproducible.
 - During a session, a runtime receiver logs `app_installed`, `app_updated`, `app_removed` and
   `app_data_cleared` for captured apps with versions; at session start,
   `app_version_changed_since_last_seen` flags an app whose version differs from the last version

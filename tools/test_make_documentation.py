@@ -217,6 +217,39 @@ class DocTest(unittest.TestCase):
         self.assertFalse(any(v.startswith("capture_service") for v in scen))
         self.assertEqual(4, wb["Capture pauses"].max_row - 1)
 
+    def test_each_session_shows_the_build_it_ran_under(self):
+        sys_row = dict(kind="system_event", source="system", app_package=None)
+        commit = "4702a96" + "0" * 33
+        detail = ("reason=session_start; version_name=0.5.1; version_code=8; last_update_ms=1794146000000; "
+                  f"commit={commit}; dirty=true; rules_sha256={'a' * 64}; bundled_rules=40; local_rules=0")
+        changed = detail.replace("reason=session_start", "reason=build_changed").replace("dirty=true", "dirty=false")
+        rows = [row(1, "s1", "capture_session_start", **sys_row),   # from a build without logger_build rows
+                row(2, "s2", "capture_session_stop", **sys_row),
+                row(3, "s3", "capture_session_start", **sys_row),
+                row(4, "b1", "logger_build", detail=detail, **sys_row),
+                row(5, "b2", "logger_build", detail=changed, **sys_row),
+                row(6, "s4", "capture_session_stop", **sys_row)]
+        sessions = md.session_builds(md.current(rows))
+        self.assertEqual([0, 2], [len(b) for _, _, b in sessions])
+        self.assertEqual("build_changed", sessions[1][2][1][1]["reason"])
+        d = make_export(self.tmp, rows)
+        out = os.path.join(self.tmp, "b.xlsx")
+        md.build([md.load_export(d)], out)
+        lines = [(str(k or ""), str(v or "")) for k, v in load_workbook(out)["Scenario"].iter_rows(values_only=True)]
+        self.assertTrue(any(k == "Logger at export" for k, _ in lines))
+        sess = [(k, v) for k, v in lines if k.startswith("Session ")]
+        self.assertEqual(md.NO_BUILD_ROW, sess[0][1])
+        self.assertEqual("0.5.1 (code 8), commit 4702a9600000 with uncommitted changes, installed 2026-11-08 13:53:20 UTC, "
+                         f"rules {'a' * 12} (40 bundled, 0 local)", sess[1][1])
+        later = [v for k, v in lines if k.startswith("  ")]
+        self.assertEqual(1, len(later))
+        self.assertTrue(later[0].startswith("build_changed: 0.5.1 (code 8), commit 4702a9600000, installed"), later[0])
+
+    def test_build_text_without_a_commit(self):
+        f = md.parse_build_detail("reason=session_start; version_name=0.7.0; version_code=10; last_update_ms=unknown; "
+                                  "commit=unknown; dirty=unknown; rules_sha256=b; bundled_rules=1; local_rules=2")
+        self.assertEqual("0.7.0 (code 10), commit not recorded, rules b (1 bundled, 2 local)", md.build_text(f))
+
     def test_chain_vector_matches_kotlin(self):
         r = {"account": None, "action": "sent_message", "app_package": "com.example.chat", "app_version": "1.2",
              "boot_count": 3, "content": "H\u00e9 \"q\" \\ line\nnext \U0001F600 bell\u0007 del\u007f", "conversation_id": None,
