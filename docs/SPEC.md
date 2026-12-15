@@ -405,7 +405,7 @@ value as text so content cannot run as a formula.
   hash is SHA-256 over the merged rules in effect, sorted by id, each written as its fields in the
   order id, package, event, view_id, label_regex, action, content, verified_with, each field as
   name, `:`, its length in UTF-8 bytes, `:`, the value, newline, or name, `:-`, newline when null.
-  No build time is embedded, so a build from a clean tag stays reproducible.
+  No build time is embedded: the two values depend only on the tree the APK is built from.
 - During a session, a runtime receiver logs `app_installed`, `app_updated`, `app_removed` and
   `app_data_cleared` for captured apps with versions; at session start,
   `app_version_changed_since_last_seen` flags an app whose version differs from the last version

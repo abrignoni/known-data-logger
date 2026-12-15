@@ -5,7 +5,7 @@ plugins {
 
 // The commit the APK was built from, and whether the tree had changes not in that commit, so a
 // session can record which build ran it. Null when git is not there (a source tarball). No build
-// time is embedded, so a build from a clean tag stays reproducible.
+// time is embedded: both depend only on the tree.
 fun git(vararg args: String): String? = try {
     val out = providers.exec { commandLine("git", *args); isIgnoreExitValue = true }
     if (out.result.get().exitValue == 0) out.standardOutput.asText.get().trim() else null
