@@ -128,6 +128,20 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(c["Coverage (found / graded)"], 0.2)
         self.assertIn("not in this output", cov[("phoneA", "aleapp:missingArtifact")]["Note"])
 
+    def test_session_windows_carry_the_build(self):
+        sys_row = dict(kind="system_event", app_package=None, source="system")
+        detail = ("reason=session_start; version_name=0.7.0; version_code=10; last_update_ms=unknown; "
+                  "commit=unknown; dirty=unknown; rules_sha256=c; bundled_rules=1; local_rules=0")
+        export = {"rows": [row(0, "s0", "capture_session_start", **sys_row), row(1, "b0", "logger_build", detail=detail, **sys_row),
+                           row(2, "s1", "capture_session_stop", **sys_row),
+                           row(3, "s2", "capture_session_start", **sys_row), row(4, "x", "sent_message")]}
+        wins = kk.session_windows(export, {"exact": 2})
+        self.assertEqual(2, len(wins))
+        self.assertEqual("capture session; KDL 0.7.0 (code 10), commit not recorded, rules c (1 bundled, 0 local)", wins[0][2])
+        self.assertEqual("capture session with no stop row; KDL " + kk.md.NO_BUILD_ROW, wins[1][2])
+        export["rows"][1] = dict(export["rows"][1], detail=detail.replace("session_start", "build_changed"))
+        self.assertEqual("capture session; KDL " + kk.md.NO_START_BUILD, kk.session_windows(export, {"exact": 2})[0][2])
+
     def test_rows_not_matched_inside_the_session_only(self):
         rows = [r for r in sheet(self.out, "Rows not matched") if r["Device"] == "phoneA"]
         texts = " ".join(r["Row"] for r in rows)

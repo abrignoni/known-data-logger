@@ -192,6 +192,64 @@ def current(rows):
     return sorted(out, key=lambda r: (r["boot_count"], r["elapsed_ms"], r["seq"]))
 
 
+NO_BUILD_ROW = "build and rules not recorded (no logger_build row in this session)"
+NO_START_BUILD = "build and rules at start not recorded (the session's first logger_build row is a later change)"
+
+
+def start_build(builds):
+    """The fields of the row recording the build a session started under, or None. Only a
+    session_start row says that: a session started on a build without these rows and updated
+    during it has a build_changed row first, which says nothing about the rows before it."""
+    if builds and builds[0][1].get("reason") == "session_start":
+        return builds[0][1]
+    return None
+
+
+def parse_build_detail(detail):
+    """The key=value pairs of a logger_build row's detail, as the app writes them."""
+    out = {}
+    for part in (detail or "").split("; "):
+        k, sep, v = part.partition("=")
+        if sep and k:
+            out[k] = v
+    return out
+
+
+def session_builds(cur):
+    """[(start_row, stop_row or None, [(logger_build row, fields)])] per capture session, in device order."""
+    out, open_ = [], None
+    for r in cur:
+        if r["action"] == "capture_session_start":
+            if open_:
+                out.append(open_)
+            open_ = (r, None, [])
+        elif r["action"] == "capture_session_stop" and open_:
+            out.append((open_[0], r, open_[2]))
+            open_ = None
+        elif r["action"] == "logger_build" and open_:
+            open_[2].append((r, parse_build_detail(r.get("detail"))))
+    if open_:
+        out.append(open_)
+    return out
+
+
+def build_text(f):
+    """One line for a logger_build row: version, commit, install time, rules."""
+    known = lambda k: f.get(k) not in (None, "", "unknown")
+    text = f"{f.get('version_name')} (code {f.get('version_code')})"
+    if known("commit"):
+        text += f", commit {f['commit'][:12]}"
+        if f.get("dirty") == "true":
+            text += " with uncommitted changes"
+    else:
+        text += ", commit not recorded"
+    if known("last_update_ms") and f["last_update_ms"].isdigit():
+        ts = datetime.fromtimestamp(int(f["last_update_ms"]) / 1000, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+        text += f", installed {ts}"
+    text += f", rules {(f.get('rules_sha256') or '')[:12]} ({f.get('bundled_rules')} bundled, {f.get('local_rules')} local)"
+    return text
+
+
 def pending_review(cur):
     """Same rule as the app: unaccepted auto labels, unlabelled marks, stamped-only entries."""
     resolved = {r["refers_to"] for r in cur if r.get("refers_to")}
@@ -327,7 +385,18 @@ def build(exports, out_path):
             lines += [("Android", f"{p.get('release', '')} (SDK {p.get('sdk_int', '')}), build {p.get('incremental', '')}"),
                       ("Security patch", p.get("security_patch")), ("Fingerprint", p.get("fingerprint")),
                       ("Kernel", p.get("kernel")), ("Baseband", p.get("baseband")), ("Carrier", p.get("carrier"))]
-        lines += [("Logger", f"{m.get('logger', {}).get('package')} {m.get('logger', {}).get('version_name')}"),
+        # The manifest's logger version is the one installed at export. The build each session ran
+        # under comes from its logger_build rows; a session without one says so, never the export's.
+        lines += [("Logger at export", f"{m.get('logger', {}).get('package')} {m.get('logger', {}).get('version_name')}")]
+        for start, _stop, builds in session_builds(current(e["rows"])):
+            d, t, off = local_time(start)
+            at_start = start_build(builds)
+            lines.append((f"Session {d} {t} {off}", build_text(at_start) if at_start else
+                          (NO_BUILD_ROW if not builds else NO_START_BUILD)))
+            for r, f in (builds[1:] if at_start else builds):
+                bd, bt, boff = local_time(r)
+                lines.append((f"  {bd} {bt} {boff}", f"{f.get('reason')}: {build_text(f)}"))
+        lines += [
                   ("Profile snapshots", len(m.get("profiles") or []))]
         for name, result in e["checks"]:
             lines.append((f"Check: {name}", result))

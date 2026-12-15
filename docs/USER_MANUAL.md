@@ -302,6 +302,12 @@ In the apps under test, System UI and Settings, while the phone is unlocked:
 - **app changes** during the session: an app under test installed, updated, removed or with its
   data cleared, with versions. At session start, an app whose version differs from the last one
   the log accounted for is flagged once.
+- **KDL's own build** at session start, in a `logger_build` row: its version, the git commit it was
+  built from and whether that build had changes not yet committed, when it was installed, and a
+  hash of the rules in effect. If KDL is updated during the session, or a rule is taught,
+  imported or removed, another row records the change. This is what tells you later which build
+  made a session's rows. The version in `manifest.json` is only the one installed when you
+  exported.
 
 Password fields are never recorded. See [section 11](#11-what-kdl-does-not-do) for the rest of the
 rules.
@@ -954,7 +960,7 @@ dots, dashes and underscores become `_`. Inside:
 
 | File | What it is |
 |---|---|
-| `manifest.json` | Device snapshots, apps under test (version when added and at export), the rules in effect, checker tolerances, the export time, the SHA-256 of `actions.jsonl`, the end of the hash chain, and every screenshot and view tree with its hash at capture and at export |
+| `manifest.json` | Device snapshots, apps under test (version when added and at export), the KDL version at export and the build and rules each session ran under, the rules in effect, checker tolerances, the export time, the SHA-256 of `actions.jsonl`, the end of the hash chain, and every screenshot and view tree with its hash at capture and at export |
 | `actions.jsonl` | Every row, every revision, one JSON object per line |
 | `actions.csv` | The same rows for a spreadsheet, columns in reading order: time, what happened (action, app, content, counterpart), status (current, reviewed, source), screenshot, context, then clock internals and identifiers. Filter `is_current` to TRUE for the latest version of each entry |
 | `screens/` | The screenshots |
@@ -1010,8 +1016,12 @@ sheets show their first columns only.
 
 ![Scenario sheet](manual/sheet-scenario.png)
 
-The scenario id, then for each device: the export folder, the device snapshot, the logger version,
-and the checks:
+The scenario id, then for each device: the export folder, the device snapshot, the logger version
+at export, one line per session with the KDL build and rules it started under (and a line for
+each change during it), and the checks. A session from a KDL build older than these rows says
+"build and rules not recorded". A session started on such a build and updated to a newer one
+during it says the build at start was not recorded, then lists the update. Do not read the version at export as the build of an older
+session: a phone updated between the session and the export shows the newer one.
 
 - **actions.jsonl sha256**: does the file match the hash in the manifest
 - **hash chain**: intact, or where it breaks
@@ -1359,7 +1369,7 @@ artifacts given with `--artifact`. The grades:
 - not gradable: no text and no datetime column, or an output from another core
 
 It adds coverage per artifact, the artifact rows inside a capture session that no entry accounts
-for, and, with two phones, each sent message paired with its received copy. Captured raw events
+for (each with the KDL build that session started under), and, with two phones, each sent message paired with its received copy. Captured raw events
 are not graded.
 
 On an emulator run, ALEAPP's Google Messages artifact was graded found for both messages.
@@ -1371,6 +1381,12 @@ KDL 0.3.0 and earlier builds were tried on an Android 15 emulator and on a Pixel
 changes in 0.3.2, 0.4.0 and 0.5.0 were tried on the Android 15 emulator only (11 November 2026).
 An upgrade from 0.4.0 to 0.5.0 on that emulator, done during a session, kept the log, its mark and
 the hash chain, and the next mark got its view tree.
+
+The `logger_build` row was tried on the Android 15 emulator on 14 December 2026. Starting a session
+wrote it with the version, commit and rules hash, and the rules hash matched one worked out from
+`default.json` by a separate script. Reinstalling KDL during the session wrote a second row, with
+the reason `build_changed` and the new install time, when capture came back. An export with the new
+`sessions` list was not made on the emulator; the tools were tested on made-up rows.
 
 On the Pixel:
 

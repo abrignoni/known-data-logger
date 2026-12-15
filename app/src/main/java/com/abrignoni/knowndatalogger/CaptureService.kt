@@ -52,6 +52,8 @@ class CaptureService : AccessibilityService() {
         repo = Repo.get(this)
         rules = repo.loadRules()
         repo.log(Draft(action = "capture_service_connected", source = Source.SYSTEM), kind = Kind.SYSTEM_EVENT)
+        // An update of KDL itself restarts this service; the first reconnect after it records the new build.
+        repo.logBuildIfChanged()
         instance = this
         syncSession()
     }
@@ -161,6 +163,7 @@ class CaptureService : AccessibilityService() {
         rules = repo.loadRules()
         judge.rules = rules
         looks?.write("rules", el(), LookLog.rules(rules))
+        repo.logBuildIfChanged()
     }
 
     // ---- App changes during a session ----
