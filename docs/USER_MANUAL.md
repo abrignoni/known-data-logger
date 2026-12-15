@@ -1019,7 +1019,8 @@ sheets show their first columns only.
 The scenario id, then for each device: the export folder, the device snapshot, the logger version
 at export, one line per session with the KDL build and rules it started under (and a line for
 each change during it), and the checks. A session from a KDL build older than these rows says
-"build and rules not recorded". Do not read the version at export as the build of an older
+"build and rules not recorded". A session started on such a build and updated to a newer one
+during it says the build at start was not recorded, then lists the update. Do not read the version at export as the build of an older
 session: a phone updated between the session and the export shows the newer one.
 
 - **actions.jsonl sha256**: does the file match the hash in the manifest

@@ -206,7 +206,8 @@ def session_windows(export, tol):
         if stop is None and i < len(sessions) - 1:
             continue  # a start with no stop before the next start: not a window, as before
         # The build the session started under; later changes are on the documentation's Scenario sheet.
-        build = md.build_text(builds[0][1]) if builds else md.NO_BUILD_ROW
+        at_start = md.start_build(builds)
+        build = md.build_text(at_start) if at_start else (md.NO_START_BUILD if builds else md.NO_BUILD_ROW)
         if stop is not None:
             out.append((start["utc_ms"] - pad, stop["utc_ms"] + pad, f"capture session; KDL {build}"))
         else:

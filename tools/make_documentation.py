@@ -193,6 +193,16 @@ def current(rows):
 
 
 NO_BUILD_ROW = "build and rules not recorded (no logger_build row in this session)"
+NO_START_BUILD = "build and rules at start not recorded (the session's first logger_build row is a later change)"
+
+
+def start_build(builds):
+    """The fields of the row recording the build a session started under, or None. Only a
+    session_start row says that: a session started on a build without these rows and updated
+    during it has a build_changed row first, which says nothing about the rows before it."""
+    if builds and builds[0][1].get("reason") == "session_start":
+        return builds[0][1]
+    return None
 
 
 def parse_build_detail(detail):
@@ -380,12 +390,12 @@ def build(exports, out_path):
         lines += [("Logger at export", f"{m.get('logger', {}).get('package')} {m.get('logger', {}).get('version_name')}")]
         for start, _stop, builds in session_builds(current(e["rows"])):
             d, t, off = local_time(start)
-            if not builds:
-                lines.append((f"Session {d} {t} {off}", NO_BUILD_ROW))
-            for i, (r, f) in enumerate(builds):
+            at_start = start_build(builds)
+            lines.append((f"Session {d} {t} {off}", build_text(at_start) if at_start else
+                          (NO_BUILD_ROW if not builds else NO_START_BUILD)))
+            for r, f in (builds[1:] if at_start else builds):
                 bd, bt, boff = local_time(r)
-                key = f"Session {d} {t} {off}" if i == 0 else f"  {bd} {bt} {boff}"
-                lines.append((key, ("" if i == 0 else f"{f.get('reason')}: ") + build_text(f)))
+                lines.append((f"  {bd} {bt} {boff}", f"{f.get('reason')}: {build_text(f)}"))
         lines += [
                   ("Profile snapshots", len(m.get("profiles") or []))]
         for name, result in e["checks"]:

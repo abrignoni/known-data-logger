@@ -245,6 +245,22 @@ class DocTest(unittest.TestCase):
         self.assertEqual(1, len(later))
         self.assertTrue(later[0].startswith("build_changed: 0.5.1 (code 8), commit 4702a9600000, installed"), later[0])
 
+    def test_a_session_updated_mid_way_has_no_start_build(self):
+        sys_row = dict(kind="system_event", source="system", app_package=None)
+        detail = ("reason=build_changed; version_name=0.7.0; version_code=10; last_update_ms=unknown; "
+                  "commit=unknown; dirty=unknown; rules_sha256=c; bundled_rules=1; local_rules=0")
+        rows = [row(1, "s1", "capture_session_start", **sys_row),
+                row(2, "b1", "logger_build", detail=detail, **sys_row),
+                row(3, "s2", "capture_session_stop", **sys_row)]
+        self.assertIsNone(md.start_build(md.session_builds(md.current(rows))[0][2]))
+        d = make_export(self.tmp, rows)
+        out = os.path.join(self.tmp, "u.xlsx")
+        md.build([md.load_export(d)], out)
+        lines = [(str(k or ""), str(v or "")) for k, v in load_workbook(out)["Scenario"].iter_rows(values_only=True)]
+        self.assertEqual([md.NO_START_BUILD], [v for k, v in lines if k.startswith("Session ")])
+        self.assertEqual(["build_changed: 0.7.0 (code 10), commit not recorded, rules c (1 bundled, 0 local)"],
+                         [v for k, v in lines if k.startswith("  ")])
+
     def test_build_text_without_a_commit(self):
         f = md.parse_build_detail("reason=session_start; version_name=0.7.0; version_code=10; last_update_ms=unknown; "
                                   "commit=unknown; dirty=unknown; rules_sha256=b; bundled_rules=1; local_rules=2")
